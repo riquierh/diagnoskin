@@ -8,3 +8,10 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Notebooks
+*.ipynb
+
+# Data folders
+raw_data/*
+processed_data/*
