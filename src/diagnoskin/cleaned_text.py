@@ -1,6 +1,6 @@
 import pandas as pd
 import string
-from diagnoskin.load_data_texts import load_data_csv
+from diagnoskin.data import load_data_csv
 
 
 def clean_reviews(reviews):
