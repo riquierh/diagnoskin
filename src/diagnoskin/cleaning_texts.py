@@ -14,7 +14,7 @@ def clean_reviews(reviews):
     reviews["products"] = reviews["brand_name"] + " | " + reviews["product_name"]
 
     # Suppress double reviews under 2 IDs
-    reviews = reviews.drop_duplicates(subset=["author_id", "product", "review_text"])
+    reviews = reviews.drop_duplicates(subset=["author_id", "products", "review_text"])
 
     return reviews
 
