@@ -1,27 +1,27 @@
 import pandas as pd
-from diagnoskin.data import load_data_csv
 import string
+from diagnoskin.data import load_data_csv
 
 
-def nettoyer_avis(avis):
+def clean_reviews(reviews):
 
 
 
-    # Suppression des copies exactes
-    avis = avis.drop_duplicates()
+    # Suppress exact copies
+    reviews = reviews.drop_duplicates()
 
-    # Clé produit = marque + nom : regroupe les produits enregistrés sous 2 identifiants
-    avis["produit"] = avis["brand_name"] + " | " + avis["product_name"]
+    # Product key = brand + name : groups unique products under 2 IDs
+    reviews["products"] = reviews["brand_name"] + " | " + reviews["product_name"]
 
-    # Suppression des avis affichés sous les 2 identifiants d'un même produit
-    avis = avis.drop_duplicates(subset=["author_id", "produit", "review_text"])
+    # Suppress double reviews under 2 IDs
+    reviews = reviews.drop_duplicates(subset=["author_id", "produit", "review_text"])
 
-    return avis
+    return reviews
 
 
 """Function for Cleaning Sentences"""
 
-def clean_sentence(sentence,remove_ponc = True):
+def format_reviews(sentence,remove_ponc = True):
 
     #add other punctuations that we need
     string.punctuation = string.punctuation + '“'
