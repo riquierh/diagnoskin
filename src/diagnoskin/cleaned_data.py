@@ -1,6 +1,6 @@
 import pandas as pd
-
 from diagnoskin.data import load_data_csv
+import string
 
 
 def nettoyer_avis(avis):
@@ -17,3 +17,24 @@ def nettoyer_avis(avis):
     avis = avis.drop_duplicates(subset=["author_id", "produit", "review_text"])
 
     return avis
+
+
+"""Function for Cleaning Sentences"""
+
+def clean_sentence(sentence,remove_ponc = True):
+
+    #add other punctuations that we need
+    string.punctuation = string.punctuation + '“'
+
+    # Basic cleaning
+    sentence = sentence.strip() ## remove whitespaces
+    sentence = sentence.lower() ## lowercase
+    sentence = ''.join(char for char in sentence if not char.isdigit()) ## remove numbers
+
+    # Advanced cleaning
+    if remove_ponc :
+        for punctuation in string.punctuation:
+            sentence = sentence.replace(punctuation, '') ## remove punctuation
+
+
+    return sentence
