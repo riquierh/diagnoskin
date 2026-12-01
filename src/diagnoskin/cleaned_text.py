@@ -10,8 +10,8 @@ def clean_reviews(reviews):
     # Suppress exact copies
     reviews = reviews.drop_duplicates()
 
-    # Clé produit = brand + name : groups unique products under 2 IDs les produits enregistrés sous 2 identifiants
-    reviews["produit"] = reviews["brand_name"] + " | " + reviews["product_name"]
+    # Product key = brand + name : groups unique products under 2 IDs
+    reviews["products"] = reviews["brand_name"] + " | " + reviews["product_name"]
 
     # Suppress double reviews under 2 IDs
     reviews = reviews.drop_duplicates(subset=["author_id", "produit", "review_text"])
