@@ -24,7 +24,7 @@ def clean_reviews(reviews):
 def format_reviews(sentence,remove_ponc = True):
 
     #add other punctuations that we need
-    string.punctuation = string.punctuation + '“'
+    string.punctuation = string.punctuation + '“' + "’"
 
     # Basic cleaning
     sentence = sentence.strip() ## remove whitespaces
