@@ -7,7 +7,7 @@ def load_data_csv(drop= True) :
 
     #drop the less important columns
     if drop:
-        df = df.drop(columns=["product_id", "author_id", "n_ingredients", "safe",
+        df = df.drop(columns=["n_ingredients", "safe",
                  "restricted", "banned", "has_restricted", "dominant_safety",
                  "primary_aspect"])
 
