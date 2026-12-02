@@ -1,5 +1,8 @@
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.decomposition import LatentDirichletAllocation
+import numpy as np
+from gensim.models import Word2Vec
+
 
 # Words found in almost every review, removed after preprocessing
 extra_stopwords = ["skin", "product", "use", "ive", "im", "really", "get", "go", "make", "try"]
@@ -30,3 +33,50 @@ def print_topics(model, vectorizer):
     for idx, topic in enumerate(model.components_):
         print("Topic %d:" % idx)
         print([words[i] for i in topic.argsort()[:-10 - 1:-1]])
+
+
+
+
+
+# Aspect lexicons built from Word2Vec neighbours: an aspect = an effect of the product, never a skin type
+aspect_words = {
+    "acne": ["acne","breakout","oilyacne","blemish","pimple","hormonal","ance","cystic","whitehead","zit","postacne"],
+    "greasy_finish": ["greasy","grease","shiny","oiliness","film","residue","matte","dewy","nongreasy"],
+    "hydration": ["flaky","flakey","flake","flakiness","scaly","dehydrate","dehydration","crack","rough","patchy","parch","dryness","tightness",
+                  "hydrate","hydration","moisture","moisturize","moist","nourish","nourishment","strip","barrier"],
+    "softness": ["smooth","soft","silky","supple"],
+    "sensitivity": ["irritation","irritate","reaction","react","adverse","discomfort","redness","sting","burn","rosacea",
+                    "gentle","harsh","mild","abrasive","nonirritating"],
+    "wrinkles": ["wrinkle","line","crow","elasticity","firmness","firm","sag","age","plump"],
+    "dark_spots": ["hyperpigmentation","discoloration","pigmentation","hyper","scar","freckle","mark","pih","uneven","sunspot","melasma"],
+    "glow": ["glow","glowy","radiant","radiance","bright","brighten","dull","dullness"],
+    "pores": ["pore","blackhead","sebum","congestion","bump","retextured","milium"],
+    "dark_circles": ["puffy","puffiness","darkness","bag","baggy","circle","depuff","undereye","hood","tire"],
+    "smell": ["smell","scent","perfume","odor","fragrance","aroma","overpower","linger","unscented"],
+    "texture": ["sticky","tacky","stickiness","heavy","thick","thin","waxy","slimy","slippery","lightweight","absorb","soak","sink","weigh","cakey","pilling","creamy"],
+    "price": ["expensive","pricey","pricy","cost","cheap","price","buck","overprice","splurge","steep","money","dollar","costly","affordable","inexpensive"],
+}
+
+def train_word2vec(sentences):
+    """Train Word2Vec on the reviews (a list of word lists): one 100-number vector per word"""
+    return Word2Vec(sentences=sentences, vector_size=100, window=5, min_count=5)
+
+def review_vector(words, wv):
+    """One vector per review: the average of its known word vectors (zeros if none)"""
+    vectors = [wv[w] for w in words if w in wv]
+    if len(vectors) == 0:
+        return np.zeros(100)
+    return np.mean(vectors, axis=0)
+
+def has_aspect(review_words, lexicon):
+    """True if the review contains at least one word of the aspect lexicon"""
+    for word in review_words:
+        if word in lexicon:
+            return True
+    return False
+
+def add_aspect_columns(reviews, sentences):
+    """Add one True/False column per aspect (a review can talk about several aspects)"""
+    for aspect, words in aspect_words.items():
+        reviews[aspect] = [has_aspect(review_words, words) for review_words in sentences]
+    return reviews
