@@ -15,7 +15,7 @@ def create_augmentation_layer(flip_horizontal = True,rotate = 0.05,zoom = 0.1,
 
     #zoom in/out up to (10% by defaut)
     if zoom :
-        list_layers.append(layers.RandomRotation(zoom))
+        list_layers.append(layers.RandomZoom(zoom))
 
     # translation the frame with (5% vertical and horizontal by defaut)
     if translation :
