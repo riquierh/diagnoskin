@@ -1,6 +1,7 @@
 import tensorflow as tf
 from tensorflow.keras import layers
 import matplotlib.pyplot as plt
+import numpy as np
 
 def create_augmentation_layer(flip_horizontal = True,rotate = 0.05,zoom = 0.1,
                               translation = 0.05 ,brightness = 0.05):
@@ -31,8 +32,6 @@ def create_augmentation_layer(flip_horizontal = True,rotate = 0.05,zoom = 0.1,
 
 def test(data_augmentation,image_generator) :
 
-    import tensorflow as tf
-    import numpy as np
     # randomly take one image from your generator
     for images, labels in image_generator.take(1):
         sample_image = images[0]  # Take the first image in the batch (shape: 224, 224, 3)
