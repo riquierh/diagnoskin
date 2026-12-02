@@ -1,15 +1,31 @@
-
-#Imports
 from nltk.corpus import stopwords
 from nltk.tokenize import word_tokenize
 from nltk.stem import WordNetLemmatizer
+import nltk
+nltk.download('punkt_tab')
+nltk.download('stopwords')
+nltk.download('wordnet')
 
 
 
-#Functions
 
-"""Function to preprocess sentences"""
 def preprocessing(cleaned_sentence, remove_stopwords = True, lemmatized = True):
+
+    """Preprocesses a sentence by tokenizing, optionally removing stop words,
+    and optionally lemmatizing tokens.
+
+    Args:
+        cleaned_sentence (str): Input sentence to be processed.
+        remove_stopwords (bool, optional): Whether to filter out English stop
+            words (preserving negations such as "not", "no", and "nor").
+            Defaults to True.
+        lemmatized (bool, optional): Whether to lemmatize tokens sequentially
+            as verbs ("v"), nouns ("n"), and adjectives ("a") using WordNet.
+            Defaults to True.
+
+    Returns:
+        str: Space-joined preprocessed sentence.
+    """
 
     tokenized_sentence = word_tokenize(cleaned_sentence) ## tokenize
     stop_words = set(stopwords.words('english')) - {"not", "no", "nor"} ## define stopwords
