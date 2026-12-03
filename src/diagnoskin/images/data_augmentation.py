@@ -55,7 +55,7 @@ def test(data_augmentation,image_generator) :
         plt.imsave(f"test_aug_{i}.jpg",aug_uint8)
 
 if __name__ == "__main__":
-    from diagnoskin.preprocessing_images import preprocessing_images
+    from diagnoskin.images.preprocessing import preprocessing_images
     import os
     train_path = os.path.expanduser("~/code/riquierh/diagnoskin/raw_data/image_data/dataset_skintype_vit_final/train")
     image_generator = preprocessing_images(train_path,batch_size=8)
