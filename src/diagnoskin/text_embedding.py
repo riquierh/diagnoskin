@@ -13,9 +13,9 @@ def remove_extra_stopwords(text):
     return ' '.join(w for w in text.split() if w not in extra_stopwords)
 
 
-def tfidf_embedding(texts):
+def tfidf_embedding(texts, ngram_range=(1, 2), min_df=5, max_df=0.8):
     """TF-IDF on single words and word pairs: returns the vectorizer and the matrix"""
-    vectorizer = TfidfVectorizer(ngram_range=(1, 2), min_df=5, max_df=0.8)
+    vectorizer = TfidfVectorizer(ngram_range=ngram_range, min_df=min_df, max_df=max_df)
     X = vectorizer.fit_transform(texts)
     return vectorizer, X
 
@@ -35,7 +35,20 @@ def print_topics(model, vectorizer):
         print([words[i] for i in topic.argsort()[:-10 - 1:-1]])
 
 
+def review_vector(words, wv):
+    """One vector per review: the average of its known word vectors (zeros if none)"""
+    vectors = [wv[w] for w in words if w in wv]
+    if len(vectors) == 0:
+        return np.zeros(wv.vector_size)
+    return np.mean(vectors, axis=0)
 
+
+def word2vec_embedding(sentences, vector_size=100, window=5, min_count=5):
+    """Train Word2Vec once, then one vector per review: returns the word vectors and the matrix"""
+    word2vec = Word2Vec(sentences=sentences, vector_size=vector_size, window=window, min_count=min_count)
+    wv = word2vec.wv
+    X = np.array([review_vector(words, wv) for words in sentences])
+    return wv, X
 
 
 # Aspect lexicons built from Word2Vec neighbours: an aspect = an effect of the product, never a skin type
@@ -57,16 +70,6 @@ aspect_words = {
     "price": ["expensive","pricey","pricy","cost","cheap","price","buck","overprice","splurge","steep","money","dollar","costly","affordable","inexpensive"],
 }
 
-def train_word2vec(sentences):
-    """Train Word2Vec on the reviews (a list of word lists): one 100-number vector per word"""
-    return Word2Vec(sentences=sentences, vector_size=100, window=5, min_count=5)
-
-def review_vector(words, wv):
-    """One vector per review: the average of its known word vectors (zeros if none)"""
-    vectors = [wv[w] for w in words if w in wv]
-    if len(vectors) == 0:
-        return np.zeros(100)
-    return np.mean(vectors, axis=0)
 
 def has_aspect(review_words, lexicon):
     """True if the review contains at least one word of the aspect lexicon"""
@@ -74,6 +77,7 @@ def has_aspect(review_words, lexicon):
         if word in lexicon:
             return True
     return False
+
 
 def add_aspect_columns(reviews, sentences):
     """Add one True/False column per aspect (a review can talk about several aspects)"""
