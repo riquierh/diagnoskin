@@ -1,7 +1,7 @@
 import tensorflow as tf
 from keras import Input, Sequential, callbacks, layers, optimizers
 from diagnoskin.images.data_augmentation import create_augmentation_layer
-
+import joblib
 
 def build_model(data_augmentation = False):
 
@@ -133,4 +133,9 @@ def train_model(
         verbose=1,
     )
 
-    return history
+    return history,model
+
+def load_image_model(model_path) :
+
+    model = joblib.load(model_path)
+    return model
