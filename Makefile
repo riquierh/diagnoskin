@@ -8,7 +8,7 @@ docker_run_local:
 	docker run -p 8001:8080 diagnoskin-api:dev
 
 docker_build_gcpimage:
-	docker build \                                      [🐍 diagnoskin]
+	docker build \
   --platform linux/amd64 \
   -t ${GAR_IMAGE_NAME}:prod .
 
@@ -22,3 +22,9 @@ docker_deploy:
 	gcloud run deploy \
   --image ${GAR_IMAGE_NAME}:prod \
   --region ${GCP_REGION}
+
+train_vgg:
+	nohup python -m diagnoskin.images.model_flow vgg
+
+train_big_cnn:
+	nohup python -m diagnoskin.images.model_flow big_cnn

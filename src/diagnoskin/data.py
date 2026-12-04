@@ -10,5 +10,5 @@ def load_data_csv(drop= True) :
         df = df.drop(columns=["n_ingredients", "safe",
                  "restricted", "banned", "has_restricted", "dominant_safety",
                  "primary_aspect"])
-
+    
     return df

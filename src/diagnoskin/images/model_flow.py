@@ -1,39 +1,9 @@
 import tensorflow as tf
 from keras import Input, Sequential, callbacks, layers, optimizers
 from diagnoskin.images.data_augmentation import create_augmentation_layer
+from diagnoskin.images.build_vm_models import build_vgg_model
 import joblib
 
-def build_model(data_augmentation = False):
-
-    """
-    Build a baseline CNN model for 4-class image classification.
-
-    Args:
-        data_augmentation (bool, optional): If ``True``, adds a data augmentation
-            layer via ``create_augmentation_layer()`` after the input layer.
-            Defaults to ``False``.
-
-    Returns:
-        keras.Sequential: Uncompiled sequential model ready to be compiled
-            separately.
-    """
-
-    # Instantiating the baseline_model
-    model = Sequential()
-
-    # Architecture of the model
-    model.add(Input(shape=(224,224,3)))
-
-    if data_augmentation:
-        data_aug = create_augmentation_layer()
-        model.add(data_aug)
-
-    model.add(layers.Rescaling(scale=1./255))
-    model.add(layers.Conv2D(3, kernel_size=3, activation='relu'))
-    model.add(layers.Flatten())
-    model.add(layers.Dense(4, activation='softmax'))
-
-    return model
 
 def compile_model(
     model,
@@ -69,7 +39,7 @@ def compile_model(
 
 def early_stop_model(
     monitor="val_loss",
-    patience=10,
+    patience=20,
     restore_best_weights=True,
 ):
     """Create a Keras EarlyStopping callback to halt training early.
@@ -78,7 +48,7 @@ def early_stop_model(
         monitor (str, optional): Metric name to monitor for improvement.
             Defaults to ``'val_loss'``.
         patience (int, optional): Number of epochs with no improvement after
-            which training will be stopped. Defaults to ``10``.
+            which training will be stopped. Defaults to ``20``.
         restore_best_weights (bool, optional): If ``True``, restores model
             weights from the epoch with the best value of the monitored
             metric. Defaults to ``True``.
@@ -139,3 +109,40 @@ def load_image_model(model_path) :
 
     model = joblib.load(model_path)
     return model
+
+def checkpoint_model():
+    checkpoint_filepath = 'models/checkpoints/checkpoint.model.keras'
+    model_checkpoint_callback = keras.callbacks.ModelCheckpoint(
+        filepath=checkpoint_filepath,
+        monitor='val_accuracy',
+        mode='max',
+        save_best_only=True
+    )
+
+    return model_checkpoint_callback
+
+
+
+if __name__=="__main__":
+    train_data = #load data function as usual
+    validation_data = #load data function from wei
+    import sys
+    if len(sys.argv) > 1:
+        model_type = sys.argv[1:]
+
+    if model_type == "vgg":
+        model = build_vgg_model()
+    if model="big_cnn"
+        model=build_big_cnn()
+    model = compile_model(model)
+    es = early_stop_model()
+    ckp = checkpoint_model()
+    history, model = train_model(
+        model,
+        train_data=train_data,
+        validation_data=validation_data,
+        batch_size=16,
+        epochs=500,
+        callbacks=[es, ckp],
+        verbose=1
+    )
