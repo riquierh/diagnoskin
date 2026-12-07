@@ -29,7 +29,7 @@ def dummy(number: int):
 
 
 # Reviews with their aspect columns, loaded once when the API starts
-app.state.reviews = pd.read_csv("processed_data/aspects_part_300000.csv")
+app.state.reviews = pd.read_csv("processed_data/reviews_aspects.csv")
 
 
 @app.get("/recommend")
