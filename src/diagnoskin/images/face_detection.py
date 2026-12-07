@@ -33,7 +33,7 @@ def parse_args():
     # 2. Image path (Path object makes file handling easier)
     parser.add_argument(
         "-i", "--image_path",
-        type=Path,
+        type=str,
         default=None,
         help="Path to a single image file"
     )
@@ -41,7 +41,7 @@ def parse_args():
     # 3. Folder path
     parser.add_argument(
         "-f", "--folder_path",
-        type=Path,
+        type=str,
         default=None,
         help="Path to a directory of images"
     )
@@ -49,7 +49,7 @@ def parse_args():
     # 4. Placeholder for your fourth option
     parser.add_argument(
         "-o", "--output_path",
-        type=Path,
+        type=str,
         default=Path("./output"),
         help="Path to save the processed results"
     )
@@ -306,7 +306,7 @@ def detect_and_crop_all_folders(job = "detect"):
 
 def detect_and_crop_for_one_file(im_path) :
     image,faces = detect_face(im_path)
-    if len(faces) == 0 :
+    if faces is None or len(faces) == 0 :
         message = "can't detect any face, maybe reupload one image more clean which contain the whole face"
         output_img = image
     elif len(faces) == 1 :
@@ -322,7 +322,7 @@ def detect_and_crop_for_one_file(im_path) :
             x, y, w, h = map(int, face[:4])
             probability = face[14]
             bboxes.append([x, y, w, h])
-            probas.append(probas)
+            probas.append(probability)
         if len(faces) == 2 :
             box = union_bboxes(bboxes)
             output_img = img_crop_with_bbox(image,box,probas)
