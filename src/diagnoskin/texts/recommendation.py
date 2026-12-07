@@ -1,3 +1,7 @@
+import pandas as pd
+
+
+
 def top_products(reviews, skin_type, aspect, min_reviews=5, top=5, k=20, min_lift=2):
     """Rank the products for one skin type and one concern, from the reviews only.
 
@@ -31,3 +35,37 @@ def top_products(reviews, skin_type, aspect, min_reviews=5, top=5, k=20, min_lif
     table["score"] = (table["count"] * table["mean"] + k * overall_mean) / (table["count"] + k)
     table["times_average"] = lift[table.index]
     return table.sort_values("score", ascending=False).head(top).round(2)
+
+
+def recommend(reviews, skin_type, aspects, top=3):
+    """Recommend the top products for one skin type and one or several aspects.
+
+    1. Rank the products for each aspect with `top_products` (2 spare products per aspect).
+    2. Take the products in turns: the best of each aspect first, then the second best, etc.,
+       so one aspect with better ratings cannot take all the places.
+    3. Keep each product once, and remove products listed under 2 names
+       (same number of reviews and same average rating).
+
+    Args:
+        reviews (pd.DataFrame): One row per review, with "products", "skin_type", "rating"
+            and the 13 aspect columns (output of `add_aspect_columns`).
+        skin_type (str): "oily", "dry", "combination", "normal" or "unknown".
+        aspects (list): Keys of `aspect_words` found in the user's sentence, e.g. ["acne", "pores"].
+        top (int, optional): Number of products asked by the user. Defaults to 3.
+
+    Returns:
+        pd.DataFrame: At most `top` products, with the columns "products", "count", "mean",
+            "score", "times_average", "aspect" (the aspect that selected the product)
+            and "rank" (its place in the ranking of this aspect).
+    """
+    tables = []
+    for aspect in aspects:
+        table = top_products(reviews, skin_type, aspect, min_reviews=10, top=top + 2)
+        table["aspect"] = aspect
+        table["rank"] = range(1, len(table) + 1)
+        tables.append(table)
+    result = pd.concat(tables).reset_index()
+    result = result.sort_values(["rank", "score"], ascending=[True, False])
+    result = result.drop_duplicates(subset="products")
+    result = result.drop_duplicates(subset=["count", "mean"])
+    return result.head(top).reset_index(drop=True)
