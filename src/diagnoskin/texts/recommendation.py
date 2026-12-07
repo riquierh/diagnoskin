@@ -1,5 +1,5 @@
 import pandas as pd
-
+from diagnoskin.texts.cleaning import remove_kits
 
 
 def top_products(reviews, skin_type, aspect, min_reviews=5, top=5, k=20, min_lift=2):
@@ -37,9 +37,10 @@ def top_products(reviews, skin_type, aspect, min_reviews=5, top=5, k=20, min_lif
     return table.sort_values("score", ascending=False).head(top).round(2)
 
 
-def recommend(reviews, skin_type, aspects, top=3):
+def recommend(reviews, skin_type, aspects, top=3, include_kits=False):
     """Recommend the top products for one skin type and one or several aspects.
 
+    0. If include_kits is False, remove the sets and kits (`remove_kits`).
     1. Rank the products for each aspect with `top_products` (2 spare products per aspect).
     2. Take the products in turns: the best of each aspect first, then the second best, etc.,
        so one aspect with better ratings cannot take all the places.
@@ -52,12 +53,16 @@ def recommend(reviews, skin_type, aspects, top=3):
         skin_type (str): "oily", "dry", "combination", "normal" or "unknown".
         aspects (list): Keys of `aspect_words` found in the user's sentence, e.g. ["acne", "pores"].
         top (int, optional): Number of products asked by the user. Defaults to 3.
+        include_kits (bool, optional): If True, sets and kits can be recommended
+            (e.g. to try a brand). Defaults to False.
 
     Returns:
         pd.DataFrame: At most `top` products, with the columns "products", "count", "mean",
             "score", "times_average", "aspect" (the aspect that selected the product)
             and "rank" (its place in the ranking of this aspect).
     """
+    if not include_kits:
+        reviews = remove_kits(reviews)
     tables = []
     for aspect in aspects:
         table = top_products(reviews, skin_type, aspect, min_reviews=10, top=top + 2)

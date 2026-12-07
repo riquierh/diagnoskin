@@ -55,3 +55,48 @@ def format_reviews(sentence,remove_ponc = True):
 
 
     return sentence
+
+KIT_WORDS = ["Set", "Kit", "Duo", "Trio", "Collection", "Bundle"]
+SINGLE_PRODUCTS = [
+    "Iconic London | Prep Set Tan Tanning Mist with Hyaluronic Acid",
+    "LAWLESS | Set The Stage Hydrating Primer Serum",
+    "Lancôme | UV Expert Aquagel Defense Sunscreen, Primer & Moisturizer SPF 50 Duo",
+    "Estée Lauder | Advanced Night Repair Synchronized Multi-Recovery Complex Duo",
+    "Kiehl's Since 1851 | Clearly Corrective Dark Spot Solution Duo",
+    "CLINIQUE | Clinique iD Custom-Blend Hydrator Collection",
+]
+
+
+def is_kit(product):
+    """Tell whether a product is a set or a kit, from the words of its name.
+
+    Args:
+        product (str): Product key, e.g. "LANEIGE | Midnight to Morning Hydration Set".
+
+    Returns:
+        bool: True if one word of the name is in KIT_WORDS and the product is not in
+            SINGLE_PRODUCTS (single products whose name contains a kit word, checked by eye).
+    """
+    if product in SINGLE_PRODUCTS:
+        return False
+    for word in product.split():
+        if word in KIT_WORDS:
+            return True
+    return False
+
+def remove_kits(reviews):
+    """Remove the reviews of sets and kits, so only single products can be recommended.
+
+    156 kits, 8,808 reviews (0.9 %) on the full dataset.
+
+    Args:
+        reviews (pd.DataFrame): One row per review, with the column "products".
+
+    Returns:
+        pd.DataFrame: The same reviews without the sets and kits.
+    """
+    kit_names = []
+    for product in reviews["products"].unique():
+        if is_kit(product):
+            kit_names.append(product)
+    return reviews[~reviews["products"].isin(kit_names)]
