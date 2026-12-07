@@ -24,7 +24,19 @@ docker_deploy:
   --region ${GCP_REGION}
 
 train_vgg:
-	nohup python -m diagnoskin.images.model_flow vgg
+	nohup uv run python -m diagnoskin.images.model_flow vgg 224
+
+train_vgg_big:
+	nohup uv run python -m diagnoskin.images.model_flow vgg 512
+
+train_vgg_dropout:
+	nohup uv run python -m diagnoskin.images.model_flow vgg_dropout 224
 
 train_big_cnn:
-	nohup python -m diagnoskin.images.model_flow big_cnn
+	nohup uv run python -m diagnoskin.images.model_flow big_cnn 224
+
+train_cnn_aug:
+	nohup uv run python -m diagnoskin.images.model_flow cnn_aug 224
+
+
+train_models_on_vm: train_cnn_aug train_vgg_dropout
