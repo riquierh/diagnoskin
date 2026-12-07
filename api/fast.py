@@ -3,7 +3,7 @@ import pandas as pd
 from diagnoskin.texts.embedding import aspect_words
 from diagnoskin.texts.recommendation import recommend
 from fastapi import FastAPI
-
+from diagnoskin.cloud_utils import download_blob
 
 
 # FastAPI instance
@@ -25,8 +25,12 @@ def dummy(number: int):
     return {"result": number ** 2}
 
 
-# Reviews with their aspect columns, loaded once when the API starts
-app.state.reviews = pd.read_csv("processed_data/reviews_aspects.csv")
+# Reviews with their aspect columns: downloaded from the bucket if missing, then loaded once when the API starts
+reviews_path = "processed_data/reviews_aspects.csv.gz"
+if not os.path.exists(reviews_path):
+    os.makedirs("processed_data", exist_ok=True)
+    download_blob("diagnoskin", "processed_data/reviews_aspects.csv.gz", reviews_path)
+app.state.reviews = pd.read_csv(reviews_path)
 
 
 @app.get("/recommend")
