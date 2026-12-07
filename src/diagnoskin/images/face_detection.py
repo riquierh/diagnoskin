@@ -3,7 +3,8 @@ import os
 import matplotlib.pyplot as plt
 import shutil
 import json
-import sys
+import argparse
+from pathlib import Path
 import numpy as np
 
 image_data_path = os.path.expanduser(
@@ -15,6 +16,47 @@ skin_type = ["combination", "dry", "normal", "oily"]
 
 model_path = os.path.expanduser(
     "~/code/riquierh/diagnoskin/models/face_detection_yunet_2023mar.onnx")
+
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Process images or folders based on a specific job.")
+
+    # 1. Job option (uses 'choices' if you want to restrict it to specific tasks)
+    parser.add_argument(
+        "-j", "--job",
+        type=str,
+        required=True,
+        help="Name of the job to run (e.g., detect, crop, single_image , detect_and_crop , all_dataset)"
+    )
+
+    # 2. Image path (Path object makes file handling easier)
+    parser.add_argument(
+        "-i", "--image_path",
+        type=Path,
+        default=None,
+        help="Path to a single image file"
+    )
+
+    # 3. Folder path
+    parser.add_argument(
+        "-f", "--folder_path",
+        type=Path,
+        default=None,
+        help="Path to a directory of images"
+    )
+
+    # 4. Placeholder for your fourth option
+    parser.add_argument(
+        "-o", "--output_path",
+        type=Path,
+        default=Path("./output"),
+        help="Path to save the processed results"
+    )
+
+    return parser.parse_args()
+
+
 
 
 def detect_face(im_path):
@@ -261,8 +303,67 @@ def detect_and_crop_all_folders(job = "detect"):
             detect_and_crop_for_folders(folder_path,job = job)
 
 
+
+def detect_and_crop_for_one_file(im_path) :
+    image,faces = detect_face(im_path)
+    if len(faces) == 0 :
+        message = "can't detect any face, maybe reupload one image more clean which contain the whole face"
+        output_img = image
+    elif len(faces) == 1 :
+        face = faces[0]
+        x, y, w, h = map(int, face[:4])
+        probability = face[14]
+        output_img = img_crop_with_bbox(image,[[x, y, w, h]],[probability])
+        message = f"detect one face with proba {probability}"
+    elif len(faces) >= 2 :
+        bboxes = []
+        probas = []
+        for face in faces :
+            x, y, w, h = map(int, face[:4])
+            probability = face[14]
+            bboxes.append([x, y, w, h])
+            probas.append(probas)
+        if len(faces) == 2 :
+            box = union_bboxes(bboxes)
+            output_img = img_crop_with_bbox(image,box,probas)
+            message = f"detect two faces with proba {probas} , we crop with the union of the two face"
+        else :
+            output_img = image
+            message = f"detect >=3 faces, maybe some pb, return origin image"
+
+    return output_img,message
+
+
+
+
+
 if __name__ == "__main__":
+    args = parse_args()
+    if args.job :
+        print(f"Running job: {args.job}")
+    else :
+        print(f"please choose a job from detect/crop/single_image/detect_and_crop/all_dataset")
+        exit()
+    if args.image_path:
+        print(f"Target image: {args.image_path}")
+    if args.folder_path:
+        print(f"Target folder: {args.folder_path}")
+
+    if args.job == "all_dataset" :
+        detect_and_crop_all_folders(job="detect")
+        detect_and_crop_all_folders(job="crop")
+    elif args.job == "detect" :
+        detect_and_crop_for_folders(args.folder_path,job="detect")
+    elif args.job == "crop" :
+        detect_and_crop_for_folders(args.folder_path,job="crop")
+    elif args.job == "detect_and_crop" :
+        detect_and_crop_for_folders(args.folder_path,job="detect")
+        detect_and_crop_for_folders(args.folder_path,job="crop")
+    elif args.job == "single_image" :
+        detect_and_crop_for_one_file(args.image_path)
+
+
     #test_folder = os.path.join(image_data_path,"valid","dry")
 
     #detect_and_crop_for_folders(test_folder,job="crop")
-    detect_and_crop_all_folders(job="crop")
+    #detect_and_crop_all_folders(job="crop")
