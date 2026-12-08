@@ -31,7 +31,7 @@ def dummy(number: int):
 
 
 # Reviews with their aspect columns: downloaded from the bucket if missing, then loaded once when the API starts
-reviews_path = "processed_data/reviews_aspects.csv.gz"
+reviews_path = "processed_data/reviews_aspects.csv"
 if not os.path.exists(reviews_path):
     os.makedirs("processed_data", exist_ok=True)
     download_blob("diagnoskin", "processed_data/reviews_aspects.csv.gz", reviews_path)
