@@ -1,4 +1,4 @@
-from diagnoskin.images.model import load_image_model
+from diagnoskin.images.model_flow import load_image_model
 import tensorflow as tf
 import numpy as np
 import io
