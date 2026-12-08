@@ -2,6 +2,7 @@ import tensorflow as tf
 from tensorflow.keras import layers, models, Sequential, Input
 from tensorflow.keras.applications import VGG16, ResNet50
 from diagnoskin.images.data_augmentation import create_augmentation_layer
+from tensorflow.keras.applications.resnet import preprocess_input
 
 def build_baseline_model(data_augmentation = False):
 
@@ -121,8 +122,8 @@ def build_vgg_model_dropout(image_size=224):
     vgg16_base.trainable = False
 
     inputs = layers.Input(shape=(image_size, image_size, 3))
-    # vgg16 = preprocess_input(inputs)
-    vgg16 = layers.Lambda(vgg16_preprocess_tf, name="vgg16_preprocess")(inputs)
+    vgg16 = preprocess_input(inputs)
+    # vgg16 = layers.Lambda(vgg16_preprocess_tf, name="vgg16_preprocess")(inputs)
     vgg16 = vgg16_base(vgg16, training=False)
 
     vgg16 = layers.Flatten()(vgg16)
@@ -168,6 +169,42 @@ def build_resnet(image_size=224):
     """
 
     resnet_base = ResNet50(
+        include_top=False,
+        weights='imagenet',
+        input_tensor=None,
+        input_shape=(image_size, image_size, 3),
+        pooling=None,
+        name='resnet50'
+        )
+
+    resnet_base.trainable = False
+
+    data_augmentation = create_augmentation_layer()
+
+    inputs = layers.Input(shape=(image_size, image_size, 3))
+
+    resnet = data_augmentation(inputs)
+    resnet = preprocess_input(resnet)
+    resnet = resnet_base(resnet, training=False)
+
+    resnet = layers.GlobalAveragePooling2D()(resnet)
+    resnet = layers.Dense(1024, activation="relu")(resnet)
+    resnet = layers.Dropout(0.5)(resnet)
+    resnet = layers.Dense(512, activation="relu")(resnet)
+    resnet = layers.Dropout(0.3)(resnet)
+    outputs = layers.Dense(4, activation="softmax")(resnet)
+
+    model_resnet = models.Model(inputs=inputs, outputs=outputs, name="resnet_4classes")
+
+    return model_resnet
+
+def build_resnet_crop_aug(image_size=224):
+
+    """
+    TODO : adapt to resnet
+    """
+
+    resnet_base = ResNet50(
     include_top=False,
     weights='imagenet',
     input_tensor=None,
@@ -179,16 +216,52 @@ def build_resnet(image_size=224):
     resnet_base.trainable = False
 
     inputs = layers.Input(shape=(image_size, image_size, 3))
-    resnet = preprocess_input(inputs)
+
+    data_aug = create_augmentation_layer()
+    resnet = data_aug(inputs)
+    resnet = preprocess_input(resnet)
     resnet = resnet_base(resnet, training=False)
 
-    resnet = layers.Flatten()(resnet)
+    resnet = layers.GlobalAveragePooling2D()(resnet)
     resnet = layers.Dense(1024, activation="relu")(resnet)
     resnet = layers.Dropout(0.5)(resnet)
     resnet = layers.Dense(512, activation="relu")(resnet)
     resnet = layers.Dropout(0.5)(resnet)
     outputs = layers.Dense(4, activation="softmax")(resnet)
 
-    model_resnet = models.Model(inputs=inputs, outputs=outputs, name="resnet_4classes")
+    model_resnet = models.Model(inputs=inputs, outputs=outputs, name="resnet_4classes_crop_aug")
+
+    return model_resnet
+
+def build_resnet_crop(image_size=224):
+
+    """
+    TODO : adapt to resnet
+    """
+
+    resnet_base = ResNet50(
+    include_top=False,
+    weights='imagenet',
+    input_tensor=None,
+    input_shape=(image_size, image_size, 3),
+    pooling=None,
+    name='resnet50'
+    )
+
+    resnet_base.trainable = False
+
+    inputs = layers.Input(shape=(image_size, image_size, 3))
+
+    resnet = preprocess_input(inputs)
+    resnet = resnet_base(resnet, training=False)
+
+    resnet = layers.GlobalAveragePooling2D()(resnet)
+    resnet = layers.Dense(1024, activation="relu")(resnet)
+    resnet = layers.Dropout(0.5)(resnet)
+    resnet = layers.Dense(512, activation="relu")(resnet)
+    resnet = layers.Dropout(0.5)(resnet)
+    outputs = layers.Dense(4, activation="softmax")(resnet)
+
+    model_resnet = models.Model(inputs=inputs, outputs=outputs, name="resnet_4classes_crop")
 
     return model_resnet
