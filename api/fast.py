@@ -39,8 +39,9 @@ app.state.reviews = pd.read_csv(reviews_path)
 
 
 @app.get("/recommend")
-def recommend_products(skin_type: str, aspects: str, top: int = 3):
-    """Recommend products for a skin type and a list of aspects separated by commas, e.g. aspects="acne,pores"."""
+def recommend_products(skin_type: str, aspects: str, top: int = 3, include_kits: bool = False):  # ← changed
+    """Recommend products for a skin type and a list of aspects separated by commas, e.g. aspects="acne,pores".
+    Sets and kits are excluded unless include_kits=true."""
     aspect_list = []
     for aspect in aspects.split(","):
         if aspect in aspect_words:
@@ -49,7 +50,7 @@ def recommend_products(skin_type: str, aspects: str, top: int = 3):
         return {"error": f"no known aspect, choose among {list(aspect_words.keys())}"}
     if top < 1 or top > 10:
         return {"error": "top must be between 1 and 10"}
-    table = recommend(app.state.reviews, skin_type, aspect_list, top)
+    table = recommend(app.state.reviews, skin_type, aspect_list, top, include_kits)  # ← changed
     return {"products": table.to_dict(orient="records")}
 
 
