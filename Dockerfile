@@ -9,6 +9,7 @@ COPY pyproject.toml pyproject.toml
 COPY uv.lock uv.lock
 COPY README.md README.md
 COPY src/ ./src/
+COPY processed_data processed_data
 
 
 ENV UV_NO_DEV=1\
@@ -19,6 +20,6 @@ RUN uv sync
 #copy the code
 COPY api api
 
-COPY models models
+COPY models /root/code/riquierh/diagnoskin/models
 
 CMD ["uv", "run", "uvicorn", "api.fast:app", "--host", "0.0.0.0", "--port", "8080"]
