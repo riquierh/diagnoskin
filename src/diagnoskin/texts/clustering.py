@@ -151,7 +151,7 @@ def filter_product_type(candidates, sentence):
     return kept
 
 
-def rate_products(reviews, skin_type, candidates, top=3, k=20, include_kits=False):
+def rate_products(reviews, skin_type, candidates, top=3, k=20, include_kits=False, min_rating=0):
     """Rate candidate products on ALL their reviews from one skin type, and keep the best.
 
     Shared by V2 (candidates chosen by the cluster) and V3 (candidates chosen by the neighbours).
@@ -166,6 +166,8 @@ def rate_products(reviews, skin_type, candidates, top=3, k=20, include_kits=Fals
         top (int, optional): Number of products returned. Defaults to 3.
         k (int, optional): Number of "average" reviews added to each product. Defaults to 20.
         include_kits (bool, optional): If True, sets and kits can be recommended. Defaults to False.
+        min_rating (float, optional): Products whose average rating for this skin type is below
+            this value are never returned (about 17% of products are below 4). Defaults to 0.
 
     Returns:
         pd.DataFrame: At most `top` products, best first, with the columns "products",
@@ -178,6 +180,7 @@ def rate_products(reviews, skin_type, candidates, top=3, k=20, include_kits=Fals
     table = rated.groupby("products")["rating"].agg(["count", "mean"])
     overall_mean = rated["rating"].mean()
     table["score"] = (table["count"] * table["mean"] + k * overall_mean) / (table["count"] + k)
+    table = table[table["mean"] >= min_rating]
 
     table = table.sort_values("score", ascending=False).reset_index()
     table = table.drop_duplicates(subset=["count", "mean"])
@@ -224,14 +227,15 @@ def recommend_cluster(reviews, skin_type, cluster, top=3, min_reviews=10, k=20, 
 
 def recommend_v3(reviews, skin_type, vector, knn_model, knn_products, knn_texts=None, top=3,
                  n_neighbors=1000, min_neighbors=10, k=20, include_kits=False, n_reviews=1,
-                 knn_ratings=None, min_review_rating=4, sentence=None):
+                 knn_ratings=None, min_review_rating=4, sentence=None, min_product_rating=4):
     """V3: recommend the products most discussed by the reviews closest to the user's sentence.
 
     The sentence must already have passed the KMeans guard (`sentence_cluster` status "ok").
     The neighbours CHOOSE the products (at least min_neighbors of them about the product,
     of the product type named in the sentence), then `rate_products` rates them on all their
-    reviews from this skin type. The cosine similarity (1 = same meaning, 0 = unrelated)
-    shows how close the reviews are to the sentence; compare it only within one query.
+    reviews from this skin type and drops those rated below min_product_rating.
+    The cosine similarity (1 = same meaning, 0 = unrelated) shows how close the reviews are
+    to the sentence; compare it only within one query.
 
     Args:
         reviews (pd.DataFrame): One row per review, with "products", "skin_type", "rating" and "influenster".
@@ -254,13 +258,15 @@ def recommend_v3(reviews, skin_type, vector, knn_model, knn_products, knn_texts=
         min_review_rating (int, optional): Minimum rating of a shown review. Defaults to 4.
         sentence (str, optional): Raw user sentence. If given, only the product type it names
             is kept (`filter_product_type`). Defaults to None.
+        min_product_rating (float, optional): Minimum average rating of a recommended product
+            for this skin type. Defaults to 4.
 
     Returns:
         pd.DataFrame: At most `top` products, best first, with the columns "products", "count",
             "mean", "score", "neighbors" (how many of the closest reviews talk about it),
             "best_similarity" (its closest review), "mean_similarity" (all its neighbours)
-            and, if knn_texts is given, "closest_reviews" (raw text, closest first) and
-            "closest_similarities" (similarity of each shown review, same order).
+            and, if knn_texts is given, "closest_reviews" (raw text, closest first, empty list
+            if none is positive) and "closest_similarities" (similarity of each shown review).
     """
     distances, indices = knn_model.kneighbors(vector, n_neighbors=n_neighbors)
     similarities = 1 - distances[0]
@@ -270,7 +276,7 @@ def recommend_v3(reviews, skin_type, vector, knn_model, knn_products, knn_texts=
     if sentence is not None:
         candidates = filter_product_type(candidates, sentence)
 
-    table = rate_products(reviews, skin_type, candidates, top, k, include_kits)
+    table = rate_products(reviews, skin_type, candidates, top, k, include_kits, min_product_rating)
     table["neighbors"] = table["products"].map(neighbor_counts)
 
     similarity_table = pd.DataFrame({"products": neighbor_products, "similarity": similarities})
@@ -293,6 +299,7 @@ def recommend_v3(reviews, skin_type, vector, knn_model, knn_products, knn_texts=
             if len(closest_reviews[product]) < n_reviews:
                 closest_reviews[product].append(knn_texts[index])
                 closest_similarities[product].append(round(float(similarities[position]), 3))
-        table["closest_reviews"] = table["products"].map(closest_reviews)
-        table["closest_similarities"] = table["products"].map(closest_similarities)
+        # An empty list, not NaN, when a product has no positive review among its neighbours (NaN breaks the JSON)
+        table["closest_reviews"] = [closest_reviews.get(product, []) for product in table["products"]]
+        table["closest_similarities"] = [closest_similarities.get(product, []) for product in table["products"]]
     return table

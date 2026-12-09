@@ -24,7 +24,7 @@ os.makedirs("processed_data", exist_ok=True)
 os.makedirs(MODELS_FOLDER, exist_ok=True)
 files = [
     ("processed_data/reviews_aspects.csv.gz", Path("processed_data/reviews_aspects.csv.gz")),
-    ("processed_data/reviews_clusters_v2_25.csv", Path("processed_data/reviews_clusters_v2_25.csv")),
+    ("processed_data/reviews_clusters_v2_25.csv.gz", Path("processed_data/reviews_clusters_v2_25.csv.gz")),
     ("models/kmeans_v2_25.joblib", MODELS_FOLDER / "kmeans_v2_25.joblib"),
     ("models/word2vec_v3_128.joblib", MODELS_FOLDER / "word2vec_v3_128.joblib"),
 ]
@@ -37,9 +37,9 @@ app.state.checkpoint = joblib.load(MODELS_FOLDER / "kmeans_v2_25.joblib")
 app.state.wv = load_word2vec(app.state.checkpoint["word2vec"])
 
 # Same row order as reviews_aspects.csv.gz: checked, then one True/False column per useful cluster
-clusters = pd.read_csv("processed_data/reviews_clusters_v2_25.csv")
+clusters = pd.read_csv("processed_data/reviews_clusters_v2_25.csv.gz")
 if not (clusters["products"].values == app.state.reviews["products"].values).all():
-    raise ValueError("reviews_clusters_v2_25.csv is not in the same order as reviews_aspects.csv.gz")
+    raise ValueError("reviews_clusters_v2_25.csv.gz is not in the same order as reviews_aspects.csv.gz")
 for cluster in app.state.checkpoint["names"]:
     app.state.reviews[f"cluster_{cluster}"] = ((clusters["cluster"] == cluster) & clusters["recommendable"]).values
 
