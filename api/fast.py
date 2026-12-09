@@ -33,9 +33,7 @@ from diagnoskin.texts.recommendation import recommend
 MODELS_FOLDER = Path("models")
 DATA_FOLDER = Path("processed_data")
 SKIN_TYPES = ["combination", "dry", "normal", "oily"]
-DEFAULT_IMAGE_MODEL_PATH = os.path.expanduser(
-    "~/code/riquierh/diagnoskin/models/cnn_1conv.joblib"
-)
+
 
 # FastAPI instance
 app = FastAPI()
@@ -45,6 +43,8 @@ app = FastAPI()
 # ==============================================================================
 os.makedirs(DATA_FOLDER, exist_ok=True)
 os.makedirs(MODELS_FOLDER, exist_ok=True)
+print(os.path.abspath(str(DATA_FOLDER)))
+print(os.path.abspath(str(MODELS_FOLDER)))
 
 REQUIRED_FILES = [
     ("processed_data/reviews_aspects.csv.gz", DATA_FOLDER / "reviews_aspects.csv.gz"),
@@ -53,7 +53,10 @@ REQUIRED_FILES = [
     ("models/word2vec_v3_128.joblib", MODELS_FOLDER / "word2vec_v3_128.joblib"),
     ("models/knn_v3_w2v.joblib", MODELS_FOLDER / "knn_v3_w2v.joblib"),
     ("models/cnn_1conv.joblib", MODELS_FOLDER /"cnn_1conv.joblib"),
-    ("models/face_detection_yunet_2023mar.onnx", MODELS_FOLDER /"face_detection_yunet_2023mar.onnx")
+    ("models/face_detection_yunet_2023mar.onnx", MODELS_FOLDER /"face_detection_yunet_2023mar.onnx"),
+    ("models/effb0_model_crop_set.keras", MODELS_FOLDER /"effb0_model_crop_set.keras"),
+    ("models/best.resnet_aug.keras", MODELS_FOLDER /"best.resnet_aug.keras")
+
 ]
 
 for blob_name, local_path in REQUIRED_FILES:
@@ -100,6 +103,7 @@ def dummy(number: int):
 @app.post("/predict")
 async def predict(
     file: UploadFile = File(..., description="Facial image uploaded by the user."),
+    model_type = "origin" ,
 ) -> dict[str, Any]:
     """Receive a facial image and return skin type prediction and confidence."""
     if not file.content_type or not file.content_type.startswith("image/"):
@@ -108,10 +112,22 @@ async def predict(
             detail="Invalid file type. Please upload a valid image file.",
         )
 
+    if model_type == "origin" :
+        IMAGE_MODEL_PATH = os.path.join(str(MODELS_FOLDER) ,"best.resnet_aug.keras")
+    elif model_type == "crop" :
+        IMAGE_MODEL_PATH = os.path.join(str(MODELS_FOLDER) ,"effb0_model_crop_set.keras")
+
     image_bytes = await file.read()
+    if model_type == "crop" :
+        output_img, message, image_with_rect, status = detect_and_crop_for_one_file(
+                im_path=None, im_bytes=image_bytes
+            )
+        success, encoded_image = cv2.imencode(".jpg", output_img)  # or ".png"
+        image_bytes = encoded_image.tobytes()
+
     top_label, top_confidence = image_model_prediction(
         image_bytes=image_bytes,
-        model_path=DEFAULT_IMAGE_MODEL_PATH,
+        model_path=IMAGE_MODEL_PATH,
         list_classes=SKIN_TYPES,
     )
     return {

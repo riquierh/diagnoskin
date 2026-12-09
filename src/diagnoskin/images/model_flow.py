@@ -122,7 +122,10 @@ def train_model(
 
 def load_image_model(model_path) :
 
-    model = joblib.load(model_path)
+    if model_path.find(".keras") > 0 :
+        model = tf.keras.models.load_model(model_path)
+    else :
+        model = joblib.load(model_path)
     return model
 
 def checkpoint_model(checkpoint_filepath="models/checkpoints/checkpoint.model.keras"):
