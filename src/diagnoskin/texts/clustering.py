@@ -1,6 +1,7 @@
 import numpy as np
+import pandas as pd
 from sklearn.preprocessing import normalize
-from diagnoskin.texts.cleaning import format_reviews
+from diagnoskin.texts.cleaning import format_reviews, is_kit
 from diagnoskin.texts.preprocessing import preprocessing
 from diagnoskin.texts.embedding import remove_extra_stopwords
 
@@ -87,14 +88,46 @@ def sentence_cluster(sentence, wv, checkpoint):
         return {"status": "not a skin concern", "cluster": cluster, "name": None}
     return {"status": "ok", "cluster": cluster, "name": checkpoint["names"][cluster]}
 
-def recommend_cluster(reviews, skin_type, cluster, top=3, min_reviews=10, k=20, min_lift=2):
-    """Recommend products for one cluster, rating them on ALL their reviews.
+
+def rate_products(reviews, skin_type, candidates, top=3, k=20, include_kits=False):
+    """Rate candidate products on ALL their reviews from one skin type, and keep the best.
+
+    Shared by V2 (candidates chosen by the cluster) and V3 (candidates chosen by the neighbours).
+    The rating uses all the reviews of the product for this skin type (Influenster excluded),
+    because negative reviews go to the "negative reactions" cluster: rating on the topic reviews
+    only would push every product to 5 stars (4.80 in cluster 8 vs 4.27 overall for oily skin).
+
+    Args:
+        reviews (pd.DataFrame): One row per review, with "products", "skin_type", "rating" and "influenster".
+        skin_type (str): "oily", "dry", "combination", "normal" or "unknown".
+        candidates (list): Product keys to rate.
+        top (int, optional): Number of products returned. Defaults to 3.
+        k (int, optional): Number of "average" reviews added to each product. Defaults to 20.
+        include_kits (bool, optional): If True, sets and kits can be recommended. Defaults to False.
+
+    Returns:
+        pd.DataFrame: At most `top` products, best first, with the columns "products",
+            "count" (rated reviews), "mean" and "score".
+    """
+    if not include_kits:
+        candidates = [product for product in candidates if not is_kit(product)]
+    skin_reviews = reviews[reviews["skin_type"] == skin_type]
+    rated = skin_reviews[skin_reviews["products"].isin(candidates) & ~skin_reviews["influenster"]]
+    table = rated.groupby("products")["rating"].agg(["count", "mean"])
+    overall_mean = rated["rating"].mean()
+    table["score"] = (table["count"] * table["mean"] + k * overall_mean) / (table["count"] + k)
+
+    table = table.sort_values("score", ascending=False).reset_index()
+    table = table.drop_duplicates(subset=["count", "mean"])
+    return table.head(top).round(2)
+
+
+def recommend_cluster(reviews, skin_type, cluster, top=3, min_reviews=10, k=20, min_lift=2, include_kits=False):
+    """V2: recommend products for one cluster.
 
     The cluster only CHOOSES the products: their reviews talk about the topic at least min_lift
     times more than average, with at least min_reviews such reviews from this skin type.
-    The rating uses all the reviews of the product for this skin type (Influenster excluded),
-    because negative reviews go to the "negative reactions" cluster: rating on the cluster only
-    would push every product to 5 stars (4.80 in cluster 8 vs 4.27 overall for oily skin).
+    The rating is done by `rate_products`.
 
     Args:
         reviews (pd.DataFrame): One row per review, with "products", "skin_type", "rating",
@@ -106,10 +139,11 @@ def recommend_cluster(reviews, skin_type, cluster, top=3, min_reviews=10, k=20, 
         k (int, optional): Number of "average" reviews added to each product. Defaults to 20.
         min_lift (float, optional): How many times more than average a product's reviews
             must talk about the topic. Defaults to 2.
+        include_kits (bool, optional): If True, sets and kits can be recommended. Defaults to False.
 
     Returns:
-        pd.DataFrame: At most `top` products, best first, with the columns "products", "count"
-            (all rated reviews), "mean", "score", "topic_reviews" and "times_average".
+        pd.DataFrame: At most `top` products, best first, with the columns "products", "count",
+            "mean", "score", "topic_reviews" and "times_average".
     """
     column = f"cluster_{cluster}"
     lift = reviews.groupby("products")[column].mean() / reviews[column].mean()
@@ -120,13 +154,64 @@ def recommend_cluster(reviews, skin_type, cluster, top=3, min_reviews=10, k=20, 
     enough = topic_reviews[topic_reviews >= min_reviews].index
     candidates = focused.intersection(enough)
 
-    rated = skin_reviews[skin_reviews["products"].isin(candidates) & ~skin_reviews["influenster"]]
-    table = rated.groupby("products")["rating"].agg(["count", "mean"])
-    overall_mean = rated["rating"].mean()
-    table["score"] = (table["count"] * table["mean"] + k * overall_mean) / (table["count"] + k)
-    table["topic_reviews"] = topic_reviews[table.index]
-    table["times_average"] = lift[table.index]
+    table = rate_products(reviews, skin_type, candidates, top, k, include_kits)
+    table["topic_reviews"] = table["products"].map(topic_reviews)
+    table["times_average"] = table["products"].map(lift).round(2)
+    return table
 
-    table = table.sort_values("score", ascending=False).reset_index()
-    table = table.drop_duplicates(subset=["count", "mean"])
-    return table.head(top).round(2)
+
+def recommend_v3(reviews, skin_type, vector, knn_model, knn_products, knn_texts=None, top=3,
+                 n_neighbors=1000, min_neighbors=10, k=20, include_kits=False, n_reviews=1,
+                 knn_ratings=None, min_review_rating=4):
+    """V3: recommend the products most discussed by the reviews closest to the user's sentence.
+
+    The sentence must already have passed the KMeans guard (`sentence_cluster` status "ok").
+    The neighbours CHOOSE the products (at least min_neighbors of them about the product),
+    then `rate_products` rates them on all their reviews from this skin type.
+
+    Args:
+        reviews (pd.DataFrame): One row per review, with "products", "skin_type", "rating" and "influenster".
+        skin_type (str): "oily", "dry", "combination" or "normal".
+        vector (np.ndarray): Sentence vector of shape (1, n), built EXACTLY like the vectors
+            the kNN model was fitted on.
+        knn_model (NearestNeighbors): Fitted kNN model for this skin type.
+        knn_products (np.ndarray): Product key of each review the kNN model was fitted on, same order.
+        knn_texts (np.ndarray, optional): Raw text of each review, same order. If given, the closest
+            reviews of each recommended product are returned, in full. Defaults to None.
+        top (int, optional): Number of products returned. Defaults to 3.
+        n_neighbors (int, optional): Number of closest reviews looked at. Defaults to 1000.
+        min_neighbors (int, optional): Minimum number of neighbours about a product. Defaults to 10.
+        k (int, optional): Number of "average" reviews added to each product. Defaults to 20.
+        include_kits (bool, optional): If True, sets and kits can be recommended. Defaults to False.
+        n_reviews (int, optional): Number of closest reviews returned per product. Defaults to 1.
+        knn_ratings (np.ndarray, optional): Rating of each review, same order. If given, only reviews
+            rated at least min_review_rating are shown (a close review can say "too greasy for me").
+            Defaults to None.
+        min_review_rating (int, optional): Minimum rating of a shown review. Defaults to 4.
+
+    Returns:
+        pd.DataFrame: At most `top` products, best first, with the columns "products", "count",
+            "mean", "score", "neighbors" (how many of the closest reviews talk about it)
+            and, if knn_texts is given, "closest_reviews" (list of its reviews closest
+            to the sentence, raw text, closest first).
+    """
+    distances, indices = knn_model.kneighbors(vector, n_neighbors=n_neighbors)
+    neighbor_counts = pd.Series(knn_products[indices[0]]).value_counts()
+    candidates = neighbor_counts[neighbor_counts >= min_neighbors].index
+
+    table = rate_products(reviews, skin_type, candidates, top, k, include_kits)
+    table["neighbors"] = table["products"].map(neighbor_counts)
+
+    # Neighbours come closest first: the first ones met for a product are its closest reviews
+    if knn_texts is not None:
+        closest_reviews = {}
+        for index in indices[0]:
+            if knn_ratings is not None and knn_ratings[index] < min_review_rating:
+                continue
+            product = knn_products[index]
+            if product not in closest_reviews:
+                closest_reviews[product] = []
+            if len(closest_reviews[product]) < n_reviews:
+                closest_reviews[product].append(knn_texts[index])
+        table["closest_reviews"] = table["products"].map(closest_reviews)
+    return table
