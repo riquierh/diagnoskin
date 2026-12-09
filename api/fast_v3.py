@@ -54,9 +54,10 @@ def recommend_products_v3(skin_type: str, sentence: str, top: int = 3, n_reviews
     """Recommend products from a free sentence, with the reviews that explain each choice.
 
     The KMeans guard refuses off-topic sentences. The 1,000 reviews closest to the sentence,
-    written by people with the same skin type, choose the products; the rating uses all their
+    written by people with the same skin type, choose the products; if the sentence names a
+    product type (cream, serum, cleanser...), only that type is kept. The rating uses all their
     reviews for this skin type, Influenster excluded. Each product comes with its closest
-    positive reviews (4 or 5 stars), in full.
+    positive reviews (4 or 5 stars), in full, and their cosine similarity to the sentence.
     """
     if skin_type not in SKIN_TYPES:
         return {"error": f"skin_type must be one of {SKIN_TYPES}"}
@@ -77,7 +78,7 @@ def recommend_products_v3(skin_type: str, sentence: str, top: int = 3, n_reviews
 
     model = app.state.knn[skin_type]
     table = recommend_v3(app.state.reviews, skin_type, vector, model["model"], model["products"],
-                         model["review_text"], top, n_reviews=n_reviews, knn_ratings=model["rating"])
-
+                         model["review_text"], top, n_reviews=n_reviews, knn_ratings=model["rating"],
+                         sentence=sentence)
 
     return {"products": table.to_dict(orient="records")}

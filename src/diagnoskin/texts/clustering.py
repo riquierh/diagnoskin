@@ -6,6 +6,23 @@ from diagnoskin.texts.preprocessing import preprocessing
 from diagnoskin.texts.embedding import remove_extra_stopwords
 
 
+PRODUCT_TYPES = {
+    "cream": ["Cream", "Moisturizer"],
+    "moisturizer": ["Moisturizer", "Cream", "Lotion"],
+    "serum": ["Serum"],
+    "cleanser": ["Cleanser", "Wash"],
+    "toner": ["Toner"],
+    "sunscreen": ["SPF", "Sunscreen"],
+    "mask": ["Mask"],
+    "oil": ["Oil"],
+}
+
+# The 318 cluster words of the guard miss basic skin words (dry, oily, sensitive, cream...)
+SKIN_WORDS = ["dry", "dryness", "flaky", "patch", "dehydrated", "hydrate", "hydrating",
+              "oily", "sensitive", "eye", "cream", "serum", "cleanser", "moisturizer",
+              "moisturize", "mask", "oil", "dull", "texture"]
+
+
 def clean_sentence(sentence):
     """Clean a user sentence exactly like the reviews.
 
@@ -67,6 +84,10 @@ def sentence_vector(words, wv, idf):
 def sentence_cluster(sentence, wv, checkpoint):
     """Find the cluster of a user sentence, or refuse it.
 
+    A sentence is "off topic" if none of its words is in the cluster words of the checkpoint
+    or in SKIN_WORDS. A sentence that lands in a noise cluster (price, smell, packaging...)
+    is "not a skin concern".
+
     Args:
         sentence (str): Raw sentence typed by the user, e.g. "I have acne and big pores".
         wv (KeyedVectors): The Word2Vec named in checkpoint["word2vec"].
@@ -78,7 +99,7 @@ def sentence_cluster(sentence, wv, checkpoint):
             and "name" (name of the cluster, or None).
     """
     words = remove_negated_words(clean_sentence(sentence), checkpoint["negations"])
-    known_words = [word for word in words if word in checkpoint["cluster_words"]]
+    known_words = [word for word in words if word in checkpoint["cluster_words"] or word in SKIN_WORDS]
     if len(known_words) == 0:
         return {"status": "off topic", "cluster": None, "name": None}
     vector = sentence_vector(words, wv, checkpoint["idf"])
@@ -87,6 +108,47 @@ def sentence_cluster(sentence, wv, checkpoint):
     if cluster in checkpoint["noise"]:
         return {"status": "not a skin concern", "cluster": cluster, "name": None}
     return {"status": "ok", "cluster": cluster, "name": checkpoint["names"][cluster]}
+
+
+def filter_product_type(candidates, sentence):
+    """Keep only the products of the type named in the user's sentence.
+
+    The product type is read from the product name (e.g. "Eye Cream", "Serum"), because
+    the sentence vector cannot tell "face cream" from "eye cream": "face" is in almost every
+    review, so its weight is close to zero. Eye products are removed unless the sentence
+    talks about the eyes.
+
+    Args:
+        candidates (list): Product keys, e.g. "CLINIQUE | Moisture Surge Face Cream".
+        sentence (str): The raw user sentence, e.g. "I want a face cream".
+
+    Returns:
+        list: The candidates of the asked type, or all the candidates if the
+            sentence names no product type.
+    """
+    words = []
+    for word in sentence.lower().split():
+        word = word.strip(".,!?")
+        if word.endswith("s") and word[:-1] in PRODUCT_TYPES:
+            word = word[:-1]
+        words.append(word)
+    wanted = []
+    for word in words:
+        if word in PRODUCT_TYPES:
+            wanted = wanted + PRODUCT_TYPES[word]
+    if len(wanted) == 0:
+        return list(candidates)
+    eyes_asked = "eye" in words or "eyes" in words
+    kept = []
+    for product in candidates:
+        name = product.split(" | ")[-1]
+        if "Eye" in name and not eyes_asked:
+            continue
+        for product_word in wanted:
+            if product_word in name:
+                kept.append(product)
+                break
+    return kept
 
 
 def rate_products(reviews, skin_type, candidates, top=3, k=20, include_kits=False):
@@ -162,19 +224,21 @@ def recommend_cluster(reviews, skin_type, cluster, top=3, min_reviews=10, k=20, 
 
 def recommend_v3(reviews, skin_type, vector, knn_model, knn_products, knn_texts=None, top=3,
                  n_neighbors=1000, min_neighbors=10, k=20, include_kits=False, n_reviews=1,
-                 knn_ratings=None, min_review_rating=4):
+                 knn_ratings=None, min_review_rating=4, sentence=None):
     """V3: recommend the products most discussed by the reviews closest to the user's sentence.
 
     The sentence must already have passed the KMeans guard (`sentence_cluster` status "ok").
-    The neighbours CHOOSE the products (at least min_neighbors of them about the product),
-    then `rate_products` rates them on all their reviews from this skin type.
+    The neighbours CHOOSE the products (at least min_neighbors of them about the product,
+    of the product type named in the sentence), then `rate_products` rates them on all their
+    reviews from this skin type. The cosine similarity (1 = same meaning, 0 = unrelated)
+    shows how close the reviews are to the sentence; compare it only within one query.
 
     Args:
         reviews (pd.DataFrame): One row per review, with "products", "skin_type", "rating" and "influenster".
         skin_type (str): "oily", "dry", "combination" or "normal".
         vector (np.ndarray): Sentence vector of shape (1, n), built EXACTLY like the vectors
             the kNN model was fitted on.
-        knn_model (NearestNeighbors): Fitted kNN model for this skin type.
+        knn_model (NearestNeighbors): Fitted cosine kNN model for this skin type.
         knn_products (np.ndarray): Product key of each review the kNN model was fitted on, same order.
         knn_texts (np.ndarray, optional): Raw text of each review, same order. If given, the closest
             reviews of each recommended product are returned, in full. Defaults to None.
@@ -188,30 +252,47 @@ def recommend_v3(reviews, skin_type, vector, knn_model, knn_products, knn_texts=
             rated at least min_review_rating are shown (a close review can say "too greasy for me").
             Defaults to None.
         min_review_rating (int, optional): Minimum rating of a shown review. Defaults to 4.
+        sentence (str, optional): Raw user sentence. If given, only the product type it names
+            is kept (`filter_product_type`). Defaults to None.
 
     Returns:
         pd.DataFrame: At most `top` products, best first, with the columns "products", "count",
-            "mean", "score", "neighbors" (how many of the closest reviews talk about it)
-            and, if knn_texts is given, "closest_reviews" (list of its reviews closest
-            to the sentence, raw text, closest first).
+            "mean", "score", "neighbors" (how many of the closest reviews talk about it),
+            "best_similarity" (its closest review), "mean_similarity" (all its neighbours)
+            and, if knn_texts is given, "closest_reviews" (raw text, closest first) and
+            "closest_similarities" (similarity of each shown review, same order).
     """
     distances, indices = knn_model.kneighbors(vector, n_neighbors=n_neighbors)
-    neighbor_counts = pd.Series(knn_products[indices[0]]).value_counts()
+    similarities = 1 - distances[0]
+    neighbor_products = pd.Series(knn_products[indices[0]])
+    neighbor_counts = neighbor_products.value_counts()
     candidates = neighbor_counts[neighbor_counts >= min_neighbors].index
+    if sentence is not None:
+        candidates = filter_product_type(candidates, sentence)
 
     table = rate_products(reviews, skin_type, candidates, top, k, include_kits)
     table["neighbors"] = table["products"].map(neighbor_counts)
 
+    similarity_table = pd.DataFrame({"products": neighbor_products, "similarity": similarities})
+    best_similarity = similarity_table.groupby("products")["similarity"].max()
+    mean_similarity = similarity_table.groupby("products")["similarity"].mean()
+    table["best_similarity"] = table["products"].map(best_similarity).round(3)
+    table["mean_similarity"] = table["products"].map(mean_similarity).round(3)
+
     # Neighbours come closest first: the first ones met for a product are its closest reviews
     if knn_texts is not None:
         closest_reviews = {}
-        for index in indices[0]:
+        closest_similarities = {}
+        for position, index in enumerate(indices[0]):
             if knn_ratings is not None and knn_ratings[index] < min_review_rating:
                 continue
             product = knn_products[index]
             if product not in closest_reviews:
                 closest_reviews[product] = []
+                closest_similarities[product] = []
             if len(closest_reviews[product]) < n_reviews:
                 closest_reviews[product].append(knn_texts[index])
+                closest_similarities[product].append(round(float(similarities[position]), 3))
         table["closest_reviews"] = table["products"].map(closest_reviews)
+        table["closest_similarities"] = table["products"].map(closest_similarities)
     return table
