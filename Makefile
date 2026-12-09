@@ -37,5 +37,13 @@ train_big_cnn:
 train_cnn_aug:
 	nohup uv run python -m diagnoskin.images.model_flow cnn_aug 224
 
+train_resnet:
+	nohup uv run python -m diagnoskin.images.model_flow resnet 224
+
+train_resnet_crop_aug:
+	nohup uv run python -m diagnoskin.images.model_flow resnet_crop_aug 224
+
+train_resnet_crop:
+	nohup uv run python -m diagnoskin.images.model_flow resnet_crop 224
 
 train_models_on_vm: train_cnn_aug train_vgg_dropout

@@ -13,7 +13,7 @@ from keras import Input, Sequential, callbacks, layers, optimizers
 import joblib
 
 from diagnoskin.images.data_augmentation import create_augmentation_layer
-from diagnoskin.images.build_vm_models import build_vgg_model, build_big_cnn, build_cnn_aug, build_vgg_model_dropout
+from diagnoskin.images.build_vm_models import build_vgg_model, build_big_cnn, build_cnn_aug, build_vgg_model_dropout, build_resnet, build_resnet_crop_aug, build_resnet_crop
 from diagnoskin.images.preprocessing import preprocessing_images
 from diagnoskin.plotting_tools import plot_history, plot_classification_report
 
@@ -169,6 +169,12 @@ def build_model_by_type(model_type):
         return build_big_cnn()
     if model_type == "cnn_aug":
         return build_cnn_aug()
+    if model_type == "resnet":
+        return build_resnet()
+    if model_type == "resnet_crop_aug":
+        return build_resnet_crop_aug()
+    if model_type == "resnet_crop":
+        return build_resnet_crop()
     raise ValueError(f"Type de modèle inconnu : {model_type}")
 
 
@@ -219,13 +225,23 @@ if __name__ == "__main__":
     es_patience = 50
 
     train_data = preprocessing_images(
-        "/home/hugoriquier/code/riquierh/diagnoskin/raw_data/image_data/dataset_skintype_vit_final/train",
+        "/home/hugoriquier/code/riquierh/diagnoskin/processed_data/crop_data_set/train",
         image_size=(image_size, image_size),
     )
     validation_data = preprocessing_images(
-        "/home/hugoriquier/code/riquierh/diagnoskin/raw_data/image_data/dataset_skintype_vit_final/valid",
+        "/home/hugoriquier/code/riquierh/diagnoskin/processed_data/crop_data_set/valid",
         image_size=(image_size, image_size),
     )
+
+    ### Uncropped train and validation data
+    #     train_data = preprocessing_images(
+    #     "/home/hugoriquier/code/riquierh/diagnoskin/raw_data/image_data/dataset_skintype_vit_final/train",
+    #     image_size=(image_size, image_size),
+    # )
+    #     validation_data = preprocessing_images(
+    #     "/home/hugoriquier/code/riquierh/diagnoskin/raw_data/image_data/dataset_skintype_vit_final/valid",
+    #     image_size=(image_size, image_size),
+    # )
 
     base_model = build_model_by_type(model_type)
     model = compile_model(base_model)
