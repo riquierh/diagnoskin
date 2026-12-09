@@ -59,11 +59,15 @@ def parse_args():
 
 
 
-def detect_face(im_path):
-    image = cv2.imread(im_path)
-
-    if image is None:
-        print("we have the problem to load the image")
+def detect_face(im_path = None,im_bytes = None):
+    if im_path is not None:
+        image = cv2.imread(im_path)
+    elif im_bytes is not None:
+        # Convert raw bytes to a 1D uint8 NumPy array and decode into a BGR image
+        np_arr = np.frombuffer(im_bytes, np.uint8)
+        image = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+    else:
+        print("No image path or image bytes provided")
         return None, None
 
     height, width, _ = image.shape
@@ -304,8 +308,12 @@ def detect_and_crop_all_folders(job = "detect"):
 
 
 
-def detect_and_crop_for_one_file(im_path) :
-    image,faces = detect_face(im_path)
+def detect_and_crop_for_one_file(im_path=None,im_bytes = None) :
+    status = 0
+
+    image,faces = detect_face(im_path,im_bytes)
+    image_with_rect = image.copy()
+
     if faces is None or len(faces) == 0 :
         message = "can't detect any face, maybe reupload one image more clean which contain the whole face"
         output_img = image
@@ -315,14 +323,18 @@ def detect_and_crop_for_one_file(im_path) :
         probability = face[14]
         output_img = img_crop_with_bbox(image,[[x, y, w, h]],[probability])
         message = f"detect one face with proba {probability}"
+        cv2.rectangle(image_with_rect, (x, y), (x + w, y + h), (0, 255, 0), 2)
+        status = 1
     elif len(faces) >= 2 :
         bboxes = []
         probas = []
+        status = len(faces)
         for face in faces :
             x, y, w, h = map(int, face[:4])
             probability = face[14]
             bboxes.append([x, y, w, h])
             probas.append(probability)
+            cv2.rectangle(image_with_rect, (x, y), (x + w, y + h), (0, 255, 0), 2)
         if len(faces) == 2 :
             box = union_bboxes(bboxes)
             output_img = img_crop_with_bbox(image,box,probas)
@@ -331,7 +343,7 @@ def detect_and_crop_for_one_file(im_path) :
             output_img = image
             message = f"detect >=3 faces, maybe some pb, return origin image"
 
-    return output_img,message
+    return output_img,message,image_with_rect,status
 
 
 
@@ -349,8 +361,9 @@ if __name__ == "__main__":
     if args.folder_path:
         print(f"Target folder: {args.folder_path}")
 
-    if args.job == "all_dataset" :
-        detect_and_crop_all_folders(job="detect")
+    if args.job == "all_data_set" :
+        #detect_and_crop_all_folders(job="detect")
+        print("i am here")
         detect_and_crop_all_folders(job="crop")
     elif args.job == "detect" :
         detect_and_crop_for_folders(args.folder_path,job="detect")
@@ -360,7 +373,11 @@ if __name__ == "__main__":
         detect_and_crop_for_folders(args.folder_path,job="detect")
         detect_and_crop_for_folders(args.folder_path,job="crop")
     elif args.job == "single_image" :
-        detect_and_crop_for_one_file(args.image_path)
+        output_img,message,image_with_rect,status = detect_and_crop_for_one_file(args.image_path)
+        print(message)
+        cv2.imwrite("image_with_rect.jpg", image_with_rect)
+        cv2.imwrite("image_after_crop.jpg", output_img)
+
 
 
     #test_folder = os.path.join(image_data_path,"valid","dry")
