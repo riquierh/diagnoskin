@@ -206,7 +206,8 @@ def recommend_products_v3(
     """Recommend products from a free sentence using per-skin-type KNN on Word2Vec (V3).
 
     If the sentence names a product type (cream, serum, cleanser...), only that type is kept.
-    Products rated below 4 stars for this skin type are never recommended.
+    Products rated below 4 stars for this skin type are never recommended, and nothing is
+    recommended if no review is close enough to the sentence.
     Each product comes with its closest 4-5 star reviews, in full, and their cosine similarity.
     """
     if skin_type not in SKIN_TYPES:
@@ -241,4 +242,6 @@ def recommend_products_v3(
         knn_ratings=model["rating"],
         sentence=sentence,
     )
+    if table.empty:
+        return {"error": "no review is close enough to this sentence, try describing your skin, e.g. 'I have acne and big pores'"}
     return {"products": table.to_dict(orient="records")}

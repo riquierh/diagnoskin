@@ -17,11 +17,6 @@ PRODUCT_TYPES = {
     "oil": ["Oil"],
 }
 
-# The 318 cluster words of the guard miss basic skin words (dry, oily, sensitive, cream...)
-SKIN_WORDS = ["dry", "dryness", "flaky", "patch", "dehydrated", "hydrate", "hydrating",
-              "oily", "sensitive", "eye", "cream", "serum", "cleanser", "moisturizer",
-              "moisturize", "mask", "oil", "dull", "texture"]
-
 
 def clean_sentence(sentence):
     """Clean a user sentence exactly like the reviews.
@@ -84,9 +79,10 @@ def sentence_vector(words, wv, idf):
 def sentence_cluster(sentence, wv, checkpoint):
     """Find the cluster of a user sentence, or refuse it.
 
-    A sentence is "off topic" if none of its words is in the cluster words of the checkpoint
-    or in SKIN_WORDS. A sentence that lands in a noise cluster (price, smell, packaging...)
-    is "not a skin concern".
+    A sentence is "off topic" if none of its words is known by the Word2Vec (25,393 words learned
+    from the reviews, e.g. "asdf qwerty"). A sentence that lands in a noise cluster (price, smell,
+    packaging, "I want a pizza"...) is "not a skin concern". Everything else goes to the
+    neighbours: "I am so tired" is accepted and finds reviews about tired eyes.
 
     Args:
         sentence (str): Raw sentence typed by the user, e.g. "I have acne and big pores".
@@ -99,7 +95,7 @@ def sentence_cluster(sentence, wv, checkpoint):
             and "name" (name of the cluster, or None).
     """
     words = remove_negated_words(clean_sentence(sentence), checkpoint["negations"])
-    known_words = [word for word in words if word in checkpoint["cluster_words"] or word in SKIN_WORDS]
+    known_words = [word for word in words if word in wv and word in checkpoint["idf"]]
     if len(known_words) == 0:
         return {"status": "off topic", "cluster": None, "name": None}
     vector = sentence_vector(words, wv, checkpoint["idf"])
@@ -227,13 +223,16 @@ def recommend_cluster(reviews, skin_type, cluster, top=3, min_reviews=10, k=20, 
 
 def recommend_v3(reviews, skin_type, vector, knn_model, knn_products, knn_texts=None, top=3,
                  n_neighbors=1000, min_neighbors=10, k=20, include_kits=False, n_reviews=1,
-                 knn_ratings=None, min_review_rating=4, sentence=None, min_product_rating=4):
+                 knn_ratings=None, min_review_rating=4, sentence=None, min_product_rating=4,
+                 min_mean_similarity=0.45):
     """V3: recommend the products most discussed by the reviews closest to the user's sentence.
 
     The sentence must already have passed the KMeans guard (`sentence_cluster` status "ok").
     The neighbours CHOOSE the products (at least min_neighbors of them about the product,
     of the product type named in the sentence), then `rate_products` rates them on all their
     reviews from this skin type and drops those rated below min_product_rating.
+    If the neighbours are too far from the sentence on average (e.g. "who won the football
+    match": 0.37, against 0.48 or more for skin sentences), nothing is recommended.
     The cosine similarity (1 = same meaning, 0 = unrelated) shows how close the reviews are
     to the sentence; compare it only within one query.
 
@@ -260,16 +259,22 @@ def recommend_v3(reviews, skin_type, vector, knn_model, knn_products, knn_texts=
             is kept (`filter_product_type`). Defaults to None.
         min_product_rating (float, optional): Minimum average rating of a recommended product
             for this skin type. Defaults to 4.
+        min_mean_similarity (float, optional): Minimum average similarity of the n_neighbors
+            closest reviews; below it, the sentence is too far from every review. Defaults to 0.45.
 
     Returns:
-        pd.DataFrame: At most `top` products, best first, with the columns "products", "count",
+        pd.DataFrame: Empty if the neighbours are too far from the sentence. Otherwise, at most
+            `top` products, best first, with the columns "products", "count",
             "mean", "score", "neighbors" (how many of the closest reviews talk about it),
             "best_similarity" (its closest review), "mean_similarity" (all its neighbours)
             and, if knn_texts is given, "closest_reviews" (raw text, closest first, empty list
             if none is positive) and "closest_similarities" (similarity of each shown review).
     """
     distances, indices = knn_model.kneighbors(vector, n_neighbors=n_neighbors)
-    similarities = 1 - distances[0]
+    # float64, so that rounding gives 0.708 and not 0.7080000042915344 in the JSON
+    similarities = (1 - distances[0]).astype(float)
+    if similarities.mean() < min_mean_similarity:
+        return pd.DataFrame()
     neighbor_products = pd.Series(knn_products[indices[0]])
     neighbor_counts = neighbor_products.value_counts()
     candidates = neighbor_counts[neighbor_counts >= min_neighbors].index
