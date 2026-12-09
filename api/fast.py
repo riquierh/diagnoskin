@@ -203,7 +203,11 @@ def recommend_products_v3(
     top: int = 3,
     n_reviews: int = 1,
 ):
-    """Recommend products from a free sentence using per-skin-type KNN on Word2Vec (V3)."""
+    """Recommend products from a free sentence using per-skin-type KNN on Word2Vec (V3).
+
+    If the sentence names a product type (cream, serum, cleanser...), only that type is kept.
+    Each product comes with its closest 4-5 star reviews, in full, and their cosine similarity.
+    """
     if skin_type not in SKIN_TYPES:
         return {"error": f"skin_type must be one of {SKIN_TYPES}"}
     if top < 1 or top > 10:
@@ -234,5 +238,6 @@ def recommend_products_v3(
         top,
         n_reviews=n_reviews,
         knn_ratings=model["rating"],
+        sentence=sentence,
     )
     return {"products": table.to_dict(orient="records")}
