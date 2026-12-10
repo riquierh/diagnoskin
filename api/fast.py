@@ -202,6 +202,7 @@ def recommend_products_v3(
     sentence: str,
     top: int = 3,
     n_reviews: int = 1,
+    control = False
 ):
     """Recommend products from a free sentence using per-skin-type KNN on Word2Vec (V3).
 
@@ -218,10 +219,11 @@ def recommend_products_v3(
         return {"error": "n_reviews must be between 1 and 3"}
 
     result = sentence_cluster(sentence, app.state.wv, app.state.checkpoint)
-    if result["status"] == "off topic":
-        return {"error": "no skin concern found in the sentence, e.g. 'I have acne and big pores'"}
-    if result["status"] == "not a skin concern":
-        return {"error": "this topic (price, smell, packaging...) is not used to recommend products"}
+    if control :
+        if result["status"] == "off topic":
+            return {"error": "no skin concern found in the sentence, e.g. 'I have acne and big pores'"}
+        if result["status"] == "not a skin concern":
+            return {"error": "this topic (price, smell, packaging...) is not used to recommend products"}
 
     checkpoint = app.state.checkpoint
     words = remove_negated_words(clean_sentence(sentence), checkpoint["negations"])
